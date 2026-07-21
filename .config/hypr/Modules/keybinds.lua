@@ -3,7 +3,7 @@
 local mainMod = "SUPER"
 
 -- Applications
-hl.bind("ALT + space", hl.dsp.exec_cmd("rofi -show drun -theme ~/Documents/rofi-collection/theme.rasi"))
+hl.bind("ALT + space", hl.dsp.exec_cmd("rofi -show drun -theme ~/.config/rofi/theme.rasi"))
 hl.bind(mainMod .. " + q", hl.dsp.exec_cmd("kitty"))
 hl.bind(mainMod .. " + e", hl.dsp.exec_cmd("kitty -e yazi"))
 hl.bind(mainMod .. " + l", hl.dsp.exec_cmd("wlogout"))
