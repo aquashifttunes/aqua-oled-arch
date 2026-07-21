@@ -1,0 +1,18 @@
+#Apps
+yazi
+waypaper
+vesktop
+thunar
+steam
+polychromatic
+nwg-look
+nwg-displays
+mullvad-vpn
+libreoffice
+kitty
+chromium
+
+#Commnads
+kitty --class=popup -e btop
+hyprctl dispatch exec "[float;size 900 600] kitty -e impala"
+

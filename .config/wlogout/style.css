@@ -1,0 +1,67 @@
+/* Reset */
+* {
+    background-image: none;
+    box-shadow: none;
+}
+
+/* Window background */
+window {
+    background-color: rgba(30, 30, 30, 0.90); /* matches Waybar dark tone */
+}
+
+/* Base button styling */
+button {
+    background-color: #1E1E1E;       /* same as your Waybar bar */
+    color: #A4A4A4;                  /* Waybar text color */
+    border: 1px solid #3A3A3A;       /* subtle border like Waybar separators */
+    border-radius: 0;                /* square corners */
+    padding: 22px;
+    background-repeat: no-repeat;
+    background-position: center;
+    background-size: 26%;
+    transition: background-color 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+/* Hover / active */
+button:hover,
+button:focus,
+button:active {
+    background-color: #3A3A3A;       /* Waybar hover tone */
+    color: #FFFFFF;
+    border-color: #646464;
+    outline: none;
+}
+
+/* Icons */
+button image {
+    opacity: 0.85;
+}
+
+button:hover image {
+    opacity: 1;
+}
+
+/* Individual button icons */
+#lock {
+    background-image: image(url("/usr/share/wlogout/icons/lock.png"));
+}
+
+#logout {
+    background-image: image(url("/usr/share/wlogout/icons/logout.png"));
+}
+
+#suspend {
+    background-image: image(url("/usr/share/wlogout/icons/suspend.png"));
+}
+
+#hibernate {
+    background-image: image(url("/usr/share/wlogout/icons/hibernate.png"));
+}
+
+#shutdown {
+    background-image: image(url("/usr/share/wlogout/icons/shutdown.png"));
+}
+
+#reboot {
+    background-image: image(url("/usr/share/wlogout/icons/reboot.png"));
+}

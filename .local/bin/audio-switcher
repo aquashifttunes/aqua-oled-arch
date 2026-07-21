@@ -1,0 +1,238 @@
+#!/usr/bin/env python3
+import curses
+import subprocess
+import sys
+
+def run_cmd(cmd):
+    try:
+        return subprocess.check_output(cmd, shell=True, stderr=subprocess.STDOUT).decode('utf-8')
+    except Exception as e:
+        return ""
+
+def get_default_sink_source():
+    out = run_cmd("pactl info")
+    def_sink = None
+    def_source = None
+    for line in out.splitlines():
+        if line.startswith("Default Sink:"):
+            def_sink = line.split(":", 1)[1].strip()
+        elif line.startswith("Default Source:"):
+            def_source = line.split(":", 1)[1].strip()
+    return def_sink, def_source
+
+def get_sinks(def_sink):
+    out = run_cmd("pactl list sinks")
+    items = []
+    current_name = None
+    for line in out.splitlines():
+        if line.strip().startswith("Name:"):
+            current_name = line.split("Name:", 1)[1].strip()
+        elif line.strip().startswith("Description:") and current_name:
+            desc = line.split("Description:", 1)[1].strip()
+            items.append({"name": current_name, "desc": desc, "active": current_name == def_sink})
+            current_name = None
+    return items
+
+def get_sources(def_source):
+    out = run_cmd("pactl list sources")
+    items = []
+    current_name = None
+    for line in out.splitlines():
+        if line.strip().startswith("Name:"):
+            current_name = line.split("Name:", 1)[1].strip()
+        elif line.strip().startswith("Description:") and current_name:
+            desc = line.split("Description:", 1)[1].strip()
+            if "monitor" not in current_name.lower():
+                items.append({"name": current_name, "desc": desc, "active": current_name == def_source})
+            current_name = None
+    return items
+
+def get_active_ee_presets():
+    out = run_cmd("easyeffects -s")
+    in_active = None
+    out_active = None
+    for line in out.splitlines():
+        if line.startswith("input:"):
+            in_active = line.split("input:", 1)[1].strip()
+        elif line.startswith("output:"):
+            out_active = line.split("output:", 1)[1].strip()
+    return out_active, in_active
+
+def get_ee_presets(active_out, active_in):
+    out = run_cmd("easyeffects -p")
+    out_presets = []
+    in_presets = []
+    current_list = None
+    for line in out.splitlines():
+        line = line.strip()
+        if not line: continue
+        if line.startswith("Output presets:"):
+            current_list = out_presets
+            continue
+        elif line.startswith("Input presets:"):
+            current_list = in_presets
+            continue
+        elif "No output presets" in line or "No input presets" in line:
+            continue
+        
+        if current_list is not None:
+            parts = line.split('\t', 1)
+            if len(parts) == 2:
+                name = parts[1].strip()
+                active = False
+                if current_list is out_presets and name == active_out:
+                    active = True
+                elif current_list is in_presets and name == active_in:
+                    active = True
+                current_list.append({"name": name, "desc": name, "active": active})
+    return out_presets, in_presets
+
+class State:
+    def __init__(self):
+        self.panes = []
+        self.active_pane_idx = 0
+        self.refresh_data()
+
+    def refresh_data(self):
+        def_sink, def_source = get_default_sink_source()
+        active_ee_out, active_ee_in = get_active_ee_presets()
+        
+        sinks = get_sinks(def_sink)
+        sources = get_sources(def_source)
+        ee_out, ee_in = get_ee_presets(active_ee_out, active_ee_in)
+        
+        old_sel = [p['sel'] for p in getattr(self, 'panes', [])] if hasattr(self, 'panes') and getattr(self, 'panes') else [0, 0, 0, 0]
+        
+        self.panes = [
+            {"title": "Outputs (Sinks)", "items": sinks, "apply": lambda x: run_cmd(f"pactl set-default-sink '{x['name']}'"), "sel": 0},
+            {"title": "Inputs (Sources)", "items": sources, "apply": lambda x: run_cmd(f"pactl set-default-source '{x['name']}'"), "sel": 0},
+            {"title": "EE Output Presets", "items": ee_out, "apply": lambda x: run_cmd(f"easyeffects -l '{x['name']}'"), "sel": 0},
+            {"title": "EE Input Presets", "items": ee_in, "apply": lambda x: run_cmd(f"easyeffects -l '{x['name']}'"), "sel": 0},
+        ]
+        
+        for i, sel in enumerate(old_sel):
+            if i < len(self.panes):
+                if len(self.panes[i]["items"]) > 0:
+                    self.panes[i]["sel"] = min(sel, len(self.panes[i]["items"]) - 1)
+                else:
+                    self.panes[i]["sel"] = 0
+
+def draw_pane(stdscr, y, x, h, w, pane, is_active):
+    attr = curses.A_BOLD | curses.color_pair(1) if is_active else curses.color_pair(2)
+    stdscr.attron(attr)
+    try:
+        stdscr.addstr(y, x, "┌" + "─"*(w-2) + "┐")
+        for i in range(1, h-1):
+            stdscr.addstr(y+i, x, "│")
+            stdscr.addstr(y+i, x+w-1, "│")
+        stdscr.addstr(y+h-1, x, "└" + "─"*(w-2) + "┘")
+        title = f" {pane['title']} "
+        stdscr.addstr(y, x + 2, title)
+    except curses.error:
+        pass
+    stdscr.attroff(attr)
+    
+    items = pane["items"]
+    max_items = h - 2
+    offset = max(0, pane["sel"] - max_items + 1)
+    
+    for i in range(min(max_items, len(items))):
+        idx = i + offset
+        if idx >= len(items): break
+        
+        item = items[idx]
+        indicator = "★ " if item["active"] else "  "
+        text = f"{indicator}{item['desc']}"
+        
+        if len(text) > w - 4:
+            text = text[:w-7] + "..."
+            
+        text = text.ljust(w - 4)
+        
+        item_attr = curses.A_NORMAL
+        if idx == pane["sel"]:
+            item_attr = curses.A_REVERSE | (curses.color_pair(1) if is_active else curses.A_NORMAL)
+            
+        try:
+            stdscr.addstr(y + 1 + i, x + 2, text, item_attr)
+        except curses.error:
+            pass
+
+def main(stdscr):
+    curses.curs_set(0)
+    curses.start_color()
+    curses.use_default_colors()
+    curses.init_pair(1, curses.COLOR_CYAN, -1)
+    curses.init_pair(2, curses.COLOR_WHITE, -1)
+    
+    state = State()
+    
+    while True:
+        stdscr.erase()
+        max_y, max_x = stdscr.getmaxyx()
+        
+        if max_y < 10 or max_x < 40:
+            stdscr.addstr(0, 0, "Terminal too small")
+            stdscr.refresh()
+            stdscr.getch()
+            continue
+            
+        pane_h = (max_y - 2) // 2
+        pane_w = max_x // 2
+        
+        coords = [
+            (0, 0),
+            (0, pane_w),
+            (pane_h, 0),
+            (pane_h, pane_w)
+        ]
+        
+        for i, pane in enumerate(state.panes):
+            cy, cx = coords[i]
+            # Handle rounding errors for width/height by extending the last row/col
+            w = pane_w if i % 2 == 0 else max_x - pane_w
+            h = pane_h if i < 2 else max_y - 2 - pane_h
+            draw_pane(stdscr, cy, cx, h, w, pane, i == state.active_pane_idx)
+            
+        help_text = " [H/L/Left/Right] Move Pane  [J/K/Up/Down] Select  [Enter] Apply  [R] Refresh  [Q] Quit "
+        try:
+            stdscr.addstr(max_y - 1, max(0, (max_x - len(help_text)) // 2), help_text, curses.A_REVERSE)
+        except curses.error:
+            pass
+            
+        stdscr.refresh()
+        
+        c = stdscr.getch()
+        active_pane = state.panes[state.active_pane_idx]
+        
+        if c in (ord('q'), ord('Q'), 27):
+            break
+        elif c in (ord('r'), ord('R')):
+            state.refresh_data()
+        elif c in (curses.KEY_LEFT, ord('h'), ord('H')):
+            if state.active_pane_idx % 2 == 1:
+                state.active_pane_idx -= 1
+        elif c in (curses.KEY_RIGHT, ord('l'), ord('L')):
+            if state.active_pane_idx % 2 == 0:
+                state.active_pane_idx += 1
+        elif c in (curses.KEY_UP, ord('k'), ord('K')):
+            if active_pane["sel"] > 0:
+                active_pane["sel"] -= 1
+            else:
+                if state.active_pane_idx >= 2:
+                    state.active_pane_idx -= 2
+                    state.panes[state.active_pane_idx]["sel"] = max(0, len(state.panes[state.active_pane_idx]["items"]) - 1)
+        elif c in (curses.KEY_DOWN, ord('j'), ord('J')):
+            if active_pane["sel"] < len(active_pane["items"]) - 1:
+                active_pane["sel"] += 1
+            else:
+                if state.active_pane_idx < 2:
+                    state.active_pane_idx += 2
+                    state.panes[state.active_pane_idx]["sel"] = 0
+        elif c in (curses.KEY_ENTER, 10, 13):
+            if len(active_pane["items"]) > 0:
+                active_pane["apply"](active_pane["items"][active_pane["sel"]])
+                state.refresh_data()
+
+if __name__ == "__main__":
+    curses.wrapper(main)

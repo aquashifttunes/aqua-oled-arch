@@ -34,6 +34,7 @@
 	},
 	"clock": {
 		"interval": 5,
+		"format": "{:%I:%M %p}",
 		"format-alt": "{:%m-%d-%y}",
 		"tooltip-format": "<tt><small>{calendar}</small></tt>",
 		"calendar": {
@@ -95,7 +96,7 @@
 			"car": " ",
 			"default": [" ", " "]
 		},
-		"on-click": "pavucontrol"
+		"on-click": "kitty -e audio-switcher"
 	},
 
 	"pulseaudio#mic": {

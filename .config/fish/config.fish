@@ -18,3 +18,7 @@ starship init fish | source
 
 # OpenClaw Completion
 test -f "/home/aqua/.openclaw/completions/openclaw.fish"; and source "/home/aqua/.openclaw/completions/openclaw.fish"
+
+
+# Added by Antigravity CLI installer
+set -gx PATH "/home/aqua/.local/bin" $PATH

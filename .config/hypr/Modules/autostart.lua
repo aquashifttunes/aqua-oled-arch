@@ -1,0 +1,11 @@
+-- Autostart programs
+hl.on("hyprland.start", function ()
+    hl.exec_cmd("waybar")
+    hl.exec_cmd("nwg-displays --apply")
+    hl.exec_cmd("wl-clip-persist --clipboard regular")
+    hl.exec_cmd("hyprpaper &")
+    hl.exec_cmd("waypaper --restore")
+    hl.exec_cmd("/usr/lib/polkit-gnome/polkit-gnome-authentication-agent-1 &")
+    hl.exec_cmd("hyprctl dispatch exec \"[float;center;size 1280 720] kitty\"")
+    hl.exec_cmd("$HOME/.config/hypr/scripts/waybar_auto_hide --side bottom --always-hidden &")
+end)

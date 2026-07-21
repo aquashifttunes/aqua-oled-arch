@@ -1,0 +1,21 @@
+new_tab default
+layout vertical
+cd ~
+launch fish
+launch fish
+
+new_tab yazi
+cd ~
+launch yazi
+
+new_tab agy
+cd ~
+launch agy
+
+new_tab youtube
+cd ~
+launch youtube-tui
+
+new_tab steam-tui
+cd ~
+launch steam-tui

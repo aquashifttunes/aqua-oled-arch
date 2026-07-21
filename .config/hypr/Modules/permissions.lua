@@ -1,0 +1,2 @@
+-- Permissions (placeholder)
+-- If you had specific permissions rules, paste them here.

@@ -1,0 +1,146 @@
+#!/usr/bin/env python3
+import curses
+import os
+import subprocess
+import sys
+
+def run_cmd(cmd):
+    try:
+        # We allow standard output/error to pass through so the user can see the sudo prompt
+        subprocess.run(cmd, shell=True, check=True, stdout=subprocess.DEVNULL)
+    except subprocess.CalledProcessError:
+        pass
+
+def set_profile(profile):
+    if profile == "performance":
+        run_cmd("/usr/sbin/powerprofilesctl set performance")
+        run_cmd("sudo /usr/sbin/systemctl start nvidia-powerd.service")
+        run_cmd("sudo /usr/sbin/nvidia-smi -pl 175")
+        # Disable CPU Turbo Boost to prioritize GPU TGP (Dynamic Boost)
+        run_cmd("echo 0 | sudo /usr/bin/tee /sys/devices/system/cpu/cpufreq/boost")
+    elif profile == "balanced":
+        run_cmd("/usr/sbin/powerprofilesctl set balanced")
+        run_cmd("sudo /usr/sbin/systemctl start nvidia-powerd.service")
+        run_cmd("sudo /usr/sbin/nvidia-smi -pl 95")
+        # Enable CPU Turbo Boost
+        run_cmd("echo 1 | sudo /usr/bin/tee /sys/devices/system/cpu/cpufreq/boost")
+    elif profile == "powersave":
+        run_cmd("/usr/sbin/powerprofilesctl set power-saver")
+        # Stop Dynamic Boost fighting our limits
+        run_cmd("sudo /usr/sbin/systemctl stop nvidia-powerd.service")
+        run_cmd("sudo /usr/sbin/nvidia-smi -pl 30")
+        # Disable CPU Turbo Boost (stops high clock spikes)
+        run_cmd("echo 0 | sudo /usr/bin/tee /sys/devices/system/cpu/cpufreq/boost")
+        # Drop screen brightness to 30%
+        run_cmd("/usr/bin/brightnessctl set 30%")
+
+def main(stdscr):
+    try:
+        curses.curs_set(0)
+    except curses.error:
+        pass
+    curses.use_default_colors()
+    
+    # Init colors
+    curses.init_pair(1, curses.COLOR_RED, -1)     # Performance
+    curses.init_pair(2, curses.COLOR_YELLOW, -1)  # Balanced
+    curses.init_pair(3, curses.COLOR_GREEN, -1)   # Power Saver
+    curses.init_pair(4, curses.COLOR_BLACK, curses.COLOR_WHITE) # Selected
+    
+    options = [
+        ("Extreme Performance (Max GPU, CPU Boost OFF, DynBoost ON, 175W GPU)", "performance", 1),
+        ("Balanced (Normal CPU, DynBoost ON, 95W GPU)", "balanced", 2),
+        ("Extreme Power Saver (No Boost, DynBoost OFF, Dim, 30W GPU)", "powersave", 3)
+    ]
+    
+    current_idx = 0
+    
+    while True:
+        stdscr.clear()
+        height, width = stdscr.getmaxyx()
+        
+        title = "=== System Power Profiles ==="
+        stdscr.addstr(2, max(0, width // 2 - len(title) // 2), title, curses.A_BOLD)
+        
+        instructions = "Use arrow keys or j/k to navigate. Enter to select. q to quit."
+        stdscr.addstr(4, max(0, width // 2 - len(instructions) // 2), instructions, curses.A_DIM)
+        
+        for idx, (label, _, color) in enumerate(options):
+            x = max(0, width // 2 - len(label) // 2)
+            y = 6 + idx * 2
+            
+            if idx == current_idx:
+                stdscr.attron(curses.color_pair(4))
+                stdscr.addstr(y, x, f" {label} ")
+                stdscr.attroff(curses.color_pair(4))
+            else:
+                stdscr.attron(curses.color_pair(color))
+                stdscr.addstr(y, x + 1, label)
+                stdscr.attroff(curses.color_pair(color))
+                
+        stdscr.refresh()
+        
+        key = stdscr.getch()
+        
+        if key in [curses.KEY_UP, ord('k'), ord('K')]:
+            current_idx = (current_idx - 1) % len(options)
+        elif key in [curses.KEY_DOWN, ord('j'), ord('J')]:
+            current_idx = (current_idx + 1) % len(options)
+        elif key in [10, 13]: # Enter
+            break
+        elif key in [ord('q'), ord('Q'), 27]: # q or ESC
+            sys.exit(0)
+            
+    stdscr.clear()
+    stdscr.refresh()
+    
+    selected_name, profile, _ = options[current_idx]
+    return profile, selected_name
+
+if __name__ == "__main__":
+    if len(sys.argv) > 1 and sys.argv[1] == "--cycle":
+        state_file = "/tmp/power_menu_state"
+        if os.path.exists(state_file):
+            with open(state_file, "r") as f:
+                current = f.read().strip()
+        else:
+            try:
+                current = subprocess.check_output(["powerprofilesctl", "get"]).decode("utf-8").strip()
+            except:
+                current = "power-saver"
+            
+        profiles = ["power-saver", "balanced", "performance"]
+        try:
+            next_idx = (profiles.index(current) + 1) % len(profiles)
+        except ValueError:
+            next_idx = 0
+            
+        next_prof = profiles[next_idx]
+        
+        if next_prof == "power-saver":
+            prof_arg = "powersave"
+            name = "Extreme Power Saver"
+        elif next_prof == "balanced":
+            prof_arg = "balanced"
+            name = "Balanced"
+        else:
+            prof_arg = "performance"
+            name = "Extreme Performance"
+            
+        set_profile(prof_arg)
+        with open(state_file, "w") as f:
+            f.write(next_prof)
+        subprocess.run(["notify-send", "-u", "normal", "-a", "Power Menu", "Power Profile", f"Changed to: {name}"])
+        sys.exit(0)
+
+    try:
+        profile, name = curses.wrapper(main)
+        print(f"Applying profile: {name}...")
+        print("You may be prompted for your sudo password.")
+        print("-" * 50)
+        set_profile(profile)
+        subprocess.run(["notify-send", "-u", "normal", "-a", "Power Menu", "Power Profile", f"Changed to: {name}"])
+        print("-" * 50)
+        print("Profile applied successfully!")
+    except KeyboardInterrupt:
+        pass

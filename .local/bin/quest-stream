@@ -1,0 +1,26 @@
+#!/usr/bin/env bash
+
+# Helper script to manage virtual display for Meta Quest streaming via Sunshine / Hyprland
+
+if [ "$1" = "stop" ]; then
+    echo "Stopping virtual display..."
+    hyprctl output remove HEADLESS-1
+    echo "Virtual display HEADLESS-1 removed."
+else
+    echo "Creating virtual display for Quest..."
+    # Create the headless output
+    hyprctl output create headless
+    sleep 0.5
+    # Configure HEADLESS-1: 1920x1080 at 90Hz, positioned automatically, scale 1.0
+    # You can change 1920x1080 to match the resolution you prefer.
+    hyprctl keyword monitor HEADLESS-1,1920x1080@90,auto,1
+    echo "Virtual display HEADLESS-1 is active."
+    echo ""
+    echo "To stream this monitor:"
+    echo "  1. Open Sunshine Web UI (https://localhost:47990)"
+    echo "  2. Go to Configuration -> Audio/Video"
+    echo "  3. Set 'Display ID' to: HEADLESS-1"
+    echo "  4. Save and Apply"
+    echo ""
+    echo "To stop the virtual display and restore settings, run: quest-stream stop"
+fi
